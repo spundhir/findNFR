@@ -78,7 +78,7 @@ if(!is.null(opt$reduceScore)) {
 }
 
 ## remove temporary files
-if(exists("tmpInFile")) { file.remove(c(tmpInFile)); }
-file.remove(c(tmpOutFile))
+#if(exists("tmpInFile")) { suppressWarnings(file.remove(c(tmpInFile))); }
+invisible(file.remove(c(tmpOutFile)))
 
 q()
