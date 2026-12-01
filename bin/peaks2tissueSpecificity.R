@@ -10,7 +10,8 @@ option_list <- list(
                              OR
                 [format: chr start end name score strand score (tab sep.; one per sample)"),
 	make_option(c("-M", "--useMeuleman"), action="store_true", help="compute using data from Meuleman et al. 2020"),
-	make_option(c("-R", "--rawCounts"), action="store_true", help="input score values are raw counts. Will be normalized to cpm before tau calculation")
+	make_option(c("-R", "--rawCounts"), action="store_true", help="input score values are raw counts. normalize to cpm before tau calculation"),
+	make_option(c("-L", "--noLogTransform"), action="store_true", help="do not perform log transformation of counts before tau calculation")
 )
 
 parser <- OptionParser(usage = "%prog [options]", option_list=option_list)
@@ -131,7 +132,11 @@ if(!is.null(opt$useMeuleman)) {
     if(!is.null(opt$rawCounts)) {
         mat <- edgeR::cpm(mat, log = FALSE)
     }
-    mat$tau <- apply(log2(mat+1), 1, vector2tau)
+    if(is.null(opt$noLogTransform)) {
+        mat$tau <- apply(log2(mat+1), 1, vector2tau)
+    } else {
+        mat$tau <- apply(mat, 1, vector2tau)
+    }
     mat$meanSignal <- rowMeans(mat)
     df <- merge(df, mat, by.x="name", by.y="row.names")
     df <- df[,c(2:4,1,5:ncol(df))] %>% relocate(tau, .before=strand) %>% 
@@ -145,7 +150,11 @@ if(!is.null(opt$useMeuleman)) {
     if(!is.null(opt$rawCounts)) {
         df[,c(7:ncol(df))] <- edgeR::cpm(df[,c(7:ncol(df))], log = FALSE)
     }
-    df$tau <- apply(log2(df[,c(7:ncol(df))]+1), 1, vector2tau)
+    if(is.null(opt$noLogTransform)) {
+        df$tau <- apply(log2(df[,c(7:ncol(df))]+1), 1, vector2tau)
+    } else {
+        df$tau <- apply(df[,c(7:ncol(df))], 1, vector2tau)
+    }
     df$meanSignal <- rowMeans(df[,c(7:ncol(df))])
     df$tissue = NA
     df <- df %>% relocate(tau, .before=strand) %>% 

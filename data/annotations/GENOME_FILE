@@ -18,6 +18,7 @@ mm9 NA
 mm9 NA
 mm9 NA
 mm9 NA
+mm9 NA
 mm10    /home/xfd783/data/13_ALL_ANNOTATIONS/annotations/SIZE/mouse.mm10.genome
 mm10    mm
 mm10 2652783500
@@ -37,6 +38,7 @@ mm10    /home/xfd783/data/09_ALL_PUBLIC/database/05_loopCatalog/loopCatalog/mm10
 mm10    /home/xfd783/data/09_ALL_PUBLIC/database/04_motifCatalog/jaspar/mm10/lola
 mm10    /home/xfd783/data/09_ALL_PUBLIC/database/01_expressionCatalog/bgee/mm10_tissueSpecificity.bed
 mm10    /home/xfd783/data/09_ALL_PUBLIC/database/02_accessibilityCatalog/cistrome/mm10/mm10_ocr_tissueSpecificity.bed.gz
+mm10    /home/xfd783/data/09_ALL_PUBLIC/database/09_methylationCatalog/paper/mm10/mm10_cpg_tissueSpecificity.bed.gz
 hg19    /home/xfd783/data/13_ALL_ANNOTATIONS/annotations/SIZE/human.hg19.genome
 hg19    hs
 hg19    2864785220
@@ -75,9 +77,11 @@ hg38    /home/xfd783/data/09_ALL_PUBLIC/database/05_loopCatalog/loopCatalog/hg38
 hg38    /home/xfd783/data/09_ALL_PUBLIC/database/04_motifCatalog/jaspar/hg38/lola
 hg38    /home/xfd783/data/09_ALL_PUBLIC/database/01_expressionCatalog/bgee/hg38_tissueSpecificity.bed
 hg38    /home/xfd783/data/09_ALL_PUBLIC/database/02_accessibilityCatalog/cistrome/hg38/hg38_ocr_tissueSpecificity.bed.gz
+hg38    /home/xfd783/data/09_ALL_PUBLIC/database/09_methylationCatalog/paper/hg38/hg38_cpg_tissueSpecificity.bed.gz
 danRer7 /home/xfd783/data/13_ALL_ANNOTATIONS/annotations/SIZE/zebrafish.danRer7.genome
 danRer7 dr
 danRer7 1369631918
+danRer7 NA
 danRer7 NA
 danRer7 NA
 danRer7 NA
@@ -113,6 +117,7 @@ rn5 NA
 rn5 NA
 rn5 NA
 rn5 NA
+rn5 NA
 dm6 /home/xfd783/data/13_ALL_ANNOTATIONS/annotations/SIZE/drosophila.dm6.genome
 dm6 dm
 dm6 142573017
@@ -132,12 +137,14 @@ dm6 NA
 dm6 NA
 dm6 NA
 dm6 NA
+dm6 NA
 ce11 /home/xfd783/data/13_ALL_ANNOTATIONS/annotations/SIZE/worm.ce11.genome
 ce11 ce
 ce11 100286401
 ce11 /home/xfd783/data/13_ALL_ANNOTATIONS/annotations/BED/ce11_ensembl_gene.bed
 ce11 NA
 ce11 /home/xfd783/data/13_ALL_ANNOTATIONS/annotations/GTF/ce11_ensembl.gtf
+ce11 NA
 ce11 NA
 ce11 NA
 ce11 NA

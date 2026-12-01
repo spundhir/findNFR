@@ -68,6 +68,7 @@ GENE_TAU_FILE <- system(sprintf("source ~/.bashrc && initialize_genome -g %s -S"
 DHS_TAU_FILE <- system(sprintf("source ~/.bashrc && initialize_genome -g %s -H", opt$genome), intern=T)
 GENEDENSITY_FILE <- system(sprintf("source ~/.bashrc && initialize_genome -g %s -M", opt$genome), intern=T)
 CPG_FILE <- system(sprintf("source ~/.bashrc && initialize_genome -g %s -c", opt$genome), intern=T)
+CPG_TAU_FILE <- system(sprintf("source ~/.bashrc && initialize_genome -g %s -G", opt$genome), intern=T)
 
 ##@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@##
 ## start analysis
@@ -98,14 +99,15 @@ df <- merge(df, bed2overlap(df, bed_file = read.table(pipe(sprintf("zcat %s | cu
 df <- df[,c(2:4,1,5:ncol(df))]
 
 ## closest gene density information
-df <- merge(df, read.table(GENEDENSITY_FILE, header=T)[,c("name", "geneDensityScore", "geneLength", "geneDensityClass")], by.x="closest_gene", by.y="name")
+df <- merge(df, read.table(GENEDENSITY_FILE, header=T)[,c("name", "geneDensityScore", "geneLength", "geneDensityClass")], by.x="closest_gene", by.y="name") %>% 
+        dplyr::rename(closest_geneDensityScore = geneDensityScore, closest_geneLength = geneLength, closest_geneDensityClass = geneDensityClass)
 df$geneDensityClass <- factor(df$geneDensityClass)
-df <- df[,c(2:8,1,9:ncol(df))]
+df <- df[,c(2:7,1,8:ncol(df))]
 
 ## CpG island information
 df$cpgOverlap <- ifelse(df$name %in% bed2overlap(df, CPG_FILE)$name_q, "CpG", "nonCpG")
 
-## peak annoatation
+## peak annotation
 df$annot.type <- "promoter"
 df[which(abs(df$dist_to_closest_gene) > log(1000) & abs(df$dist_to_closest_gene) <= log(50000)),]$annot.type <- "proximal"
 df[which(abs(df$dist_to_closest_gene) > log(50000)),]$annot.type <- "distal"
@@ -117,6 +119,13 @@ df$annot.type <- factor(df$annot.type, levels=c("promoter", "proximal", "distal"
 df$distClass <- cut2(abs(df$dist_to_closest_gene), g=10, levels.mean = T)
 levels(df$distClass) <- sprintf("%s_%s", seq(1,length(levels(df$distClass))), round(as.numeric(gsub("\\s+", "", levels(df$distClass))),2))
 # table(df$distClass)
+
+## peak evolutionary conservation
+df <- merge(df, bed2conservation(df_enhancer[c(1:6),c(1:6)], genome=opt$genome) %>% 'colnames<-'("dhsConservation"), by.x="name", by.y="row.names") %>%
+        dplyr::relocate(name, .after=strand)
+
+## tissue specificity of dna methylation
+
 
 # ggscatter_with_contour(df, var_x="dhs_tau", var_y="closest_gene_tau", color_class = "distClass")
 # ggboxplot(df, x="geneDensityClass", y="dhs_tau")
