@@ -99,6 +99,9 @@ levels(df$ocr_distClass) <- sprintf("%s_%s", seq(1,length(levels(df$ocr_distClas
 ## CpG island information
 df$cpgOverlap <- ifelse(df$name %in% bed2overlap(df, CPG_FILE)$name_q, "CpG", "nonCpG")
 
+## CG enrichment (odds ratio)
+df$cgEnrichment <- bed2cgEnrichment(df[,c(1:3)], GEN = opt$genome)
+
 ## peak annotation
 df$annot.type <- "promoter"
 df[which(abs(df$dist_to_closest_gene) > log(1000) & abs(df$dist_to_closest_gene) <= log(50000)),]$annot.type <- "proximal"
