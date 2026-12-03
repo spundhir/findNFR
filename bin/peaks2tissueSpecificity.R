@@ -128,7 +128,16 @@ if(!is.null(opt$useMeuleman)) {
               dplyr::arrange(chr, start, end, name)
     mat <- matrix(0, length(unique(dfE$name)), length(unique(dfE$tissue)), dimnames = list(unique(dfE$name), unique(dfE$tissue)))
     mat[cbind(dfE$name, dfE$tissue)] <- as.numeric(dfE$score)
+
     mat <- as.data.frame(mat)
+    #mat <- apply(mat, 2, function(x) {
+    #            min_val <- min(x[x > 0], na.rm = TRUE)
+    #            if (is.finite(min_val)) {
+    #                x[x == 0] <- min_val
+    #            }
+    #            x
+    #        }) %>% as.data.frame %>% 'colnames<-'(colnames(mat))
+
     if(!is.null(opt$rawCounts)) {
         mat <- edgeR::cpm(mat, log = FALSE)
     }

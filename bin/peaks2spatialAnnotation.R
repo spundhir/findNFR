@@ -100,7 +100,7 @@ levels(df$ocr_distClass) <- sprintf("%s_%s", seq(1,length(levels(df$ocr_distClas
 df$cpgOverlap <- ifelse(df$name %in% bed2overlap(df, CPG_FILE)$name_q, "CpG", "nonCpG")
 
 ## CG enrichment (odds ratio)
-df$cgEnrichment <- bed2cgEnrichment(df[,c(1:3)], GEN = opt$genome)
+df$cgEnrichment <- bed2cgEnrichment(df[,c(1:3)], GEN = opt$genome, processor=10)
 
 ## peak annotation
 df$annot.type <- "promoter"
