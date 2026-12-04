@@ -77,7 +77,7 @@ hg38    /home/xfd783/data/09_ALL_PUBLIC/database/05_loopCatalog/loopCatalog/hg38
 hg38    /home/xfd783/data/09_ALL_PUBLIC/database/04_motifCatalog/jaspar/hg38/lola
 hg38    /home/xfd783/data/09_ALL_PUBLIC/database/01_expressionCatalog/bgee/hg38_tissueSpecificity.bed
 hg38    /home/xfd783/data/09_ALL_PUBLIC/database/02_accessibilityCatalog/cistrome/hg38/hg38_ocr_tissueSpecificity.bed.gz
-hg38    /home/xfd783/data/09_ALL_PUBLIC/database/09_methylationCatalog/paper/hg38/hg38_cpg_tissueSpecificity.bed.gz
+hg38    /home/xfd783/data/09_ALL_PUBLIC/database/09_methylationCatalog/paper/hg38/hg38_blocks_tissueSpecificity.bed.gz
 danRer7 /home/xfd783/data/13_ALL_ANNOTATIONS/annotations/SIZE/zebrafish.danRer7.genome
 danRer7 dr
 danRer7 1369631918

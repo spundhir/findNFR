@@ -126,7 +126,7 @@ df <- merge(df, bed2overlap(df, bed_file = read.table(pipe(sprintf("zcat %s | cu
             by.x="name", by.y="name_q", all.x=T) %>% rename(ocr_tau=tau_s) %>% dplyr::relocate(name, .after=end)
 
 ## tissue specificity of dna methylation
-df <- merge(df, bed2overlap(df[,c(1:6)], bed_file = read.table(pipe(sprintf("zcat %s | cut -f 1-6", CPG_TAU_FILE)), header=T), selectFirstOverlap = F) %>%
+df <- merge(df, bed2overlap(df[,c(1:6)], bed_file = read.table(pipe(sprintf("zcat %s | cut -f 1-6 | grep -wv NA", CPG_TAU_FILE)), header=T), selectFirstOverlap = F) %>%
               group_by(name_q) %>% summarise(ocr_meanCpG_demethylation_tau = mean(tau_s, na.rm=T)), by.x="name", by.y="name_q", all.x=T) %>%
   dplyr::relocate(name, .after=end)
 

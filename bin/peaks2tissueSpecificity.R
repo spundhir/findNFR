@@ -11,7 +11,7 @@ option_list <- list(
                 [format: chr start end name score strand score (tab sep.; one per sample)"),
 	make_option(c("-M", "--useMeuleman"), action="store_true", help="compute using data from Meuleman et al. 2020"),
 	make_option(c("-R", "--rawCounts"), action="store_true", help="input score values are raw counts. normalize to cpm before tau calculation"),
-	make_option(c("-L", "--noLogTransform"), action="store_true", help="do not perform log transformation of counts before tau calculation")
+	make_option(c("-L", "--noLogTransform"), action="store_true", help="do not perform log transformation of counts before tau calculation eg. for methylation beta values")
 )
 
 parser <- OptionParser(usage = "%prog [options]", option_list=option_list)
