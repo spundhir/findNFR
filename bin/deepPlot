@@ -95,7 +95,7 @@ usage() {
     echo " -I          [plot profile different yscale in each plot (default: heatmap)]"
     echo " -x          [strand-specific coverage calculation]"
     echo " -g <string> [genome (default: mm9)]"
-    echo " -X <int>    [number of processors to use (default: 1)"
+    echo " -X <int>    [number of processors to use (default: 1)]"
     echo " -U          [overwrite deepToolsMatrix file]"
     echo " -D          [copy bigwig file to current working directory for faster processing]"
     echo " -O          [save the signal values at input regions (multiBigwigSummary)]"
@@ -169,9 +169,9 @@ if [ -z "$REGIONFILE" -o -z "$BWDIR" -o -z "$OUTDIR" -o "$HELP" ]; then
 	usage
 fi
 
-echo -n "Create directory structure... "
+echo -n "Create directory structure... " >&2
 mkdir -p $OUTDIR
-echo "done"
+echo "done" >&2
 
 ## strand-specific analysis (ngsPlot)
 if [ ! -z "$SS" ]; then
