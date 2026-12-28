@@ -110,7 +110,7 @@ df$annot.type <- factor(df$annot.type, levels=c("promoter", "proximal", "distal"
 # table(df$annot.type)
 
 ## peak evolutionary conservation
-df <- merge(df, bed2conservation(df[,c(1:6)], genome=opt$genome) %>% 'colnames<-'("ocr_conservation"), by.x="name", by.y="row.names") %>%
+df <- merge(df, bed2conservation(df[,c(1:6)], genome=opt$genome, funcBW = "meanTop500") %>% 'colnames<-'("ocr_conservationTop500"), by.x="name", by.y="row.names") %>%
   dplyr::relocate(name, .after=end)
 
 ## closest/target gene tissue specificity information
@@ -121,14 +121,27 @@ t$target_gene_tau <- round(tmp$tau[match(t$target_gene, tmp$external_gene_name)]
 df <- merge(df, aggregate(target_gene_tau ~ name, t, toString) %>% mutate(target_gene_tau = gsub("\\s+", "", target_gene_tau)), 
             by.x="name", by.y="name", all.x=T) %>% dplyr::relocate(name, .after=end)
 
-## DHS tissue specificity information
+## OCR DNA accessibility tissue specificity
 df <- merge(df, bed2overlap(df, bed_file = read.table(pipe(sprintf("zcat %s | cut -f 1-6", DHS_TAU_FILE)), header=T), selectFirstOverlap = T)[,c("name_q", "tau_s")],
             by.x="name", by.y="name_q", all.x=T) %>% rename(ocr_tau=tau_s) %>% dplyr::relocate(name, .after=end)
 
-## tissue specificity of dna methylation
+## OCR DNA methylation tissue specificity
 df <- merge(df, bed2overlap(df[,c(1:6)], bed_file = read.table(pipe(sprintf("zcat %s | cut -f 1-6 | grep -wv NA", CPG_TAU_FILE)), header=T), selectFirstOverlap = F) %>%
               group_by(name_q) %>% summarise(ocr_meanCpG_demethylation_tau = mean(tau_s, na.rm=T)), by.x="name", by.y="name_q", all.x=T) %>%
   dplyr::relocate(name, .after=end)
+
+## class defined based on ocr tissue specificity (tau)
+#df$ocr_tauClass <- Hmisc::cut2(df$ocr_tau, g=7, levels.mean = T)
+#levels(df$ocr_tauClass) <- sprintf("%s_%s", seq(1,length(levels(df$ocr_tauClass))), levels(df$ocr_tauClass))
+
+## class information defined based on ocr_tau and ocr_conservation
+#df$class <- cut2(df$ocr_tau * df$ocr_conservationTop500, g=10, levels.mean = T)
+df$class <- cut2(dplyr::ntile(df$ocr_tau, 100) * dplyr::ntile(df$ocr_conservationTop500, 100), g=35, levels.mean = T)
+#df$class <- sprintf("%s_%s", cut2(dplyr::ntile(df$ocr_tau, 100) * dplyr::ntile(df$ocr_conservationTop500, 100), g=5, levels.mean = T), ifelse(df$ocr_tau > 0.95, "high", "low"))
+#df$class <- sprintf("%s_%s", cut2(df$ocr_tau, g=2, levels.mean = T), cut2(df$ocr_conservationTop500, g=5, levels.mean = T))
+
+df$class <- factor(df$class, levels=names(table(df$class)), ordered=T)
+df <- df %>% dplyr::relocate(class, .after=strand)
 
 # ggscatter_with_contour(df, var_x="ocr_tau", var_y="closest_gene_tau", color_class = "ocr_distClass")
 # ggboxplot(df, x="closest_gene_densityClass", y="ocr_tau")
