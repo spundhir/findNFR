@@ -126,7 +126,9 @@ echo "done" >&2
 
 echo >&2
 echo -n "Remove blacklisted regions from input peak file (`date`).. " >&2
-bedtools intersect -a <(grep chr ${INFILE}) -b <(bedtools slop -i ${BLACKLISTFILE} -g ${GENOMEFILE} -b 1057) -v > ${OUTDIR}/INPEAKFILE.bed 
+if [ ! -f "${OUTDIR}/INPEAKFILE.bed" ]; then
+    bedtools intersect -a <(grep chr ${INFILE}) -b <(bedtools slop -i ${BLACKLISTFILE} -g ${GENOMEFILE} -b 1057) -v > ${OUTDIR}/INPEAKFILE.bed
+fi
 echo "done" >&2
 
 echo >&2
@@ -136,20 +138,19 @@ if [ ! -f "${OUTDIR}/peaks_negatives.bed" ]; then
 fi
 echo "done" >&2
 
-echo "HELLO"
 echo >&2
 echo -n "Run chrombpnet bias pipeline (`date`).. " >&2
 if [ ! -f "${OUTDIR}/bias_model/models/bias.h5" ]; then
     chrombpnet bias pipeline -ibam ${OUTDIR}/INBAM.bam -d "ATAC" -g ${FASTAFILE} -c ${GENOMEFILE} -p ${OUTDIR}/INPEAKFILE.bed -n ${OUTDIR}/peaks_negatives.bed -fl ${FOLDFILE} -b ${HYPERPARAMETER} -o ${OUTDIR}/bias_model
-else
-    BIASMODEL="${OUTDIR}/bias_model/models/bias.h5"
 fi
+BIASMODEL="${OUTDIR}/bias_model/models/bias.h5"
 echo "done" >&2
-exit
 
 echo >&2
 echo -n "Run chrombpnet bias-factorized pipeline (`date`).. " >&2
-chrombpnet pipeline -ibam ${OUTDIR}/INBAM.bam -d "ATAC" -g ${FASTAFILE} -c ${GENOMEFILE} -p ${OUTDIR}/INPEAKFILE.bed -n ${OUTDIR}/peaks_negatives.bed -fl ${FOLDFILE} -b ${BIASMODEL} -o ${OUTDIR}
+if [ ! -f "${OUTDIR}/models/chrombpnet_nobias.h5" ]; then
+    chrombpnet pipeline -ibam ${OUTDIR}/INBAM.bam -d "ATAC" -g ${FASTAFILE} -c ${GENOMEFILE} -p ${OUTDIR}/INPEAKFILE.bed -n ${OUTDIR}/peaks_negatives.bed -fl ${FOLDFILE} -b ${BIASMODEL} -o ${OUTDIR}
+fi
 echo "done" >&2
 
 #echo >&2
