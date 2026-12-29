@@ -21,6 +21,7 @@ usage() {
     echo "[OPTIONS]"
     echo " -g <string> [genome (default: mm10)]"
     echo " -P <int>    [number of processors to use (default: ${PROCESSOR})]"
+    echo " -B <file>   [path to bias model (default: compute from scratch)]"
     echo " -H <float>  [hyperperameter for bias model (default: ${HYPERPARAMETER}]"
     echo "[OPTIONS: bam file(s)]"
     echo " -f <string> [filter in bam files matching identifiers eg. wt or gmp]"
@@ -48,13 +49,15 @@ usage() {
 }
 
 #### parse options ####
-while getopts i:j:o:g:P:f:F:h ARG; do
+while getopts i:j:o:g:P:B:H:f:F:h ARG; do
 	case "$ARG" in
 		i) INFILE=$OPTARG;;
         j) INBAMFILE=$OPTARG;;
         o) OUTDIR=$OPTARG;;
         g) GENOME=$OPTARG;;
         P) PROCESSOR=$OPTARG;;
+        B) BIASMODEL=$OPTARG;;
+        H) HYPERPARAMETER=$OPTARG;;
         f) FILTER_MATCH=$OPTARG;;
         F) FILTER_NOMATCH=$OPTARG;;
 		h) HELP=1;;
@@ -62,7 +65,7 @@ while getopts i:j:o:g:P:f:F:h ARG; do
 done
 
 ## usage, if necessary file and directories are given/exist
-if [ -z "$INFILE" -o -z "$INBAMFILE" -o -z "$OUTDIR" -o "$HELP" ]; then
+if [ -z "$INFILE" || -z "$INBAMFILE" || -z "$OUTDIR" || "$HELP" ]; then
 	usage
 fi
 
@@ -99,6 +102,13 @@ mkdir -p $OUTDIR
 echo "done" >&2
 
 echo >&2
+echo -n "Remove blacklisted regions from input peak file (`date`).. " >&2
+if [ ! -f "${OUTDIR}/INPEAK.bed" ]; then
+    bedtools intersect -a <(grep chr ${INFILE}) -b <(bedtools slop -i ${BLACKLISTFILE} -g ${GENOMEFILE} -b 1057) -v > ${OUTDIR}/INPEAK.bed
+fi
+echo "done" >&2
+
+echo >&2
 echo -n "Organize input bam files (`date`).. " >&2
 if [ ! -f "${OUTDIR}/INBAM.bam" ]; then
     if [ -d "$INBAMFILE" ]; then
@@ -110,57 +120,60 @@ if [ ! -f "${OUTDIR}/INBAM.bam" ]; then
             ARG="$ARG -F ${FILTER_NOMATCH}"
         fi
 
-        BAMFILES=$(filterFilesByName -i ${INBAMFILE} ${ARG} | sed -E 's/\,/ /g')
+        BAMFILES=($(filterFilesByName -i ${INBAMFILE} ${ARG} | sed -E 's/\,/ /g'))
     else
-        BAMFILES=$(echo ${INBAMFILE} | sed -E 's/\,/ /g')
+        BAMFILES=($(echo ${INBAMFILE} | sed -E 's/\,/ /g'))
     fi
-    if [ "${#BAMFILES[@]}" -gt 1 ]; then
-        samtools merge -@ ${PROCESSOR} -f -u - ${BAMFILES} | samtools sort -@ ${PROCESSOR} -o ${OUTDIR}/INBAM.bam
-    else
+    #echo -e "${BAMFILES[@]}\t${#BAMFILES[@]}"; exit;
+    if [ "${#BAMFILES[@]}" -eq 0 ]; then
+        echo
+        echo "ERROR: no input BAM files!"
+        echo
+        usage
+    elif [ "${#BAMFILES[@]}" -eq 1 ]; then
         scp ${BAMFILES} ${OUTDIR}/INBAM.bam
-        chmod 644 ${OUTDIR}/INBAM.bam
+    else
+        samtools merge -@ ${PROCESSOR} -f -u - ${BAMFILES} | samtools sort -@ ${PROCESSOR} -o ${OUTDIR}/INBAM.bam
     fi
+    chmod 644 ${OUTDIR}/INBAM.bam
     samtools index -@ ${PROCESSOR} ${OUTDIR}/INBAM.bam
-fi
-echo "done" >&2
-
-echo >&2
-echo -n "Remove blacklisted regions from input peak file (`date`).. " >&2
-if [ ! -f "${OUTDIR}/INPEAKFILE.bed" ]; then
-    bedtools intersect -a <(grep chr ${INFILE}) -b <(bedtools slop -i ${BLACKLISTFILE} -g ${GENOMEFILE} -b 1057) -v > ${OUTDIR}/INPEAKFILE.bed
 fi
 echo "done" >&2
 
 echo >&2
 echo -n "Prepare nonpeaks (`date`).. " >&2
 if [ ! -f "${OUTDIR}/peaks_negatives.bed" ]; then
-    chrombpnet prep nonpeaks -g ${FASTAFILE} -p ${OUTDIR}/INPEAKFILE.bed -c ${GENOMEFILE} -fl ${FOLDFILE} -br ${BLACKLISTFILE} -o ${OUTDIR}/peaks
+    chrombpnet prep nonpeaks -g ${FASTAFILE} -p ${OUTDIR}/INPEAK.bed -c ${GENOMEFILE} -fl ${FOLDFILE} -br ${BLACKLISTFILE} -o ${OUTDIR}/peaks
 fi
 echo "done" >&2
 
 echo >&2
 echo -n "Run chrombpnet bias pipeline (`date`).. " >&2
-if [ ! -f "${OUTDIR}/bias_model/models/bias.h5" ]; then
-    chrombpnet bias pipeline -ibam ${OUTDIR}/INBAM.bam -d "ATAC" -g ${FASTAFILE} -c ${GENOMEFILE} -p ${OUTDIR}/INPEAKFILE.bed -n ${OUTDIR}/peaks_negatives.bed -fl ${FOLDFILE} -b ${HYPERPARAMETER} -o ${OUTDIR}/bias_model
+if [ -z "${BIASMODEL}" ]; then
+    if [ ! -f "${OUTDIR}/bias_model/models/bias.h5" ]; then
+        chrombpnet bias pipeline -ibam ${OUTDIR}/INBAM.bam -d "ATAC" -g ${FASTAFILE} -c ${GENOMEFILE} -p ${OUTDIR}/INPEAK.bed -n ${OUTDIR}/peaks_negatives.bed -fl ${FOLDFILE} -b ${HYPERPARAMETER} -o ${OUTDIR}/bias_model
+    else
+        BIASMODEL="${OUTDIR}/bias_model/models/bias.h5"
+    fi
 fi
-BIASMODEL="${OUTDIR}/bias_model/models/bias.h5"
 echo "done" >&2
 
 echo >&2
 echo -n "Run chrombpnet bias-factorized pipeline (`date`).. " >&2
 if [ ! -f "${OUTDIR}/models/chrombpnet_nobias.h5" ]; then
-    chrombpnet pipeline -ibam ${OUTDIR}/INBAM.bam -d "ATAC" -g ${FASTAFILE} -c ${GENOMEFILE} -p ${OUTDIR}/INPEAKFILE.bed -n ${OUTDIR}/peaks_negatives.bed -fl ${FOLDFILE} -b ${BIASMODEL} -o ${OUTDIR}
+    chrombpnet pipeline -ibam ${OUTDIR}/INBAM.bam -d "ATAC" -g ${FASTAFILE} -c ${GENOMEFILE} -p ${OUTDIR}/INPEAK.bed -n ${OUTDIR}/peaks_negatives.bed -fl ${FOLDFILE} -b ${BIASMODEL} -o ${OUTDIR}
 fi
 echo "done" >&2
 
 #echo >&2
 #echo -n "Compute contribution scores (`date`).. " >&2
-#chrombpnet contribs_bw -m ${OUTDIR}/models/chrombpnet_nobias.h5 -r ${OUTDIR}/INPEAKFILE.bed -g ${FASTAFILE} -c ${GENOMEFILE} -op ${OUTDIR}
+#chrombpnet contribs_bw -m ${OUTDIR}/models/chrombpnet_nobias.h5 -r ${OUTDIR}/INPEAK.bed -g ${FASTAFILE} -c ${GENOMEFILE} -op ${OUTDIR}
 #echo "done" >&2
 
-#echo >&2
-#echo -n "Delete temporary files (`date`).. " >&2
-#rm  
+echo >&2
+echo -n "Delete temporary files (`date`).. " >&2
+rm ${OUTDIR}/INPEAK.bed
+rm ${OUTDIR}/INBAM.bam*
 #echo "done" >&2
 
 exit
