@@ -1,0 +1,181 @@
+#!/bin/bash
+#PBS -l nodes=1:ppn=4
+
+GENOME="mm10"
+PROCESSOR=1
+HYPERPARAMETER=0.5
+
+#### usage ####
+usage() {
+	echo Program: "peaks2chrombpnet (train chrombpnet model on input regions)"
+	echo Author: BRIC, University of Copenhagen, Denmark
+	echo Version: 1.0
+	echo Contact: sachin.pundhir@finsenlab.dk
+	echo "Usage: peaks2chrombpnet -i <file> -j <dir> -o <dir>"
+	echo "Options:"
+	echo " -i <file>   [input file containing genomic coordinates of peaks in MACS2 format (can be stdin)]"
+    echo "             [format: chr start end names score strand signalValue pValue qValue peak]"
+    echo " -j <dir>    [input directory containing bam files]"
+    echo "             [if multiple seperate them by a comma]"
+    echo " -o <dir>    [output directory to store results]"
+    echo "[OPTIONS]"
+    echo " -g <string> [genome (default: mm10)]"
+    echo " -P <int>    [number of processors to use (default: ${PROCESSOR})]"
+    echo " -B <file>   [path to bias model (default: compute from scratch)]"
+    echo " -H <float>  [hyperperameter for bias model (default: ${HYPERPARAMETER}]"
+    echo "[OPTIONS: bam file(s)]"
+    echo " -f <string> [filter in bam files matching identifiers eg. wt or gmp]"
+    echo "             [if multiple seperate them by a comma]"
+    echo " -F <string> [filter out bam files matching identifiers eg. wt or gmp]"
+    echo "             [if multiple seperate them by a comma]"
+    echo "[OUTPUT]"
+	echo " -h          [help]"
+	echo
+    echo "[NOTE]"
+    echo "conda activate chrombpnet; module load cuda/11.2.1 cudnn/8.1.1 bedtools/2.31.0"
+    echo
+    echo "https://github.com/kundajelab/chrombpnet"
+    echo
+    echo "The three most important factors to consider while training a bias model are:"
+    echo " (1) it learns the expected bias motif"
+    echo " (2) it does not learn any Transcription Factor motifs. If this condition is not met the bias model"
+    echo "     will regress out TF activity in addition to bias activity from accessibility profiles and"
+    echo " (3) the bias model trained in non-peaks has similar GC bias as peaks. If this condition is not met"
+    echo "     the bias model transfer fails when used in peaks."
+    echo "The bias threshold factor is a single hyperparameter that will help you control all the above three factors."
+    echo "For starters we recommend using 0.5 for "ATAC" assay type and 0.8 for "DNASE" assay type."
+    echo
+	exit 0
+}
+
+#### parse options ####
+while getopts i:j:o:g:P:B:H:f:F:h ARG; do
+	case "$ARG" in
+		i) INFILE=$OPTARG;;
+        j) INBAMFILE=$OPTARG;;
+        o) OUTDIR=$OPTARG;;
+        g) GENOME=$OPTARG;;
+        P) PROCESSOR=$OPTARG;;
+        B) BIASMODEL=$OPTARG;;
+        H) HYPERPARAMETER=$OPTARG;;
+        f) FILTER_MATCH=$OPTARG;;
+        F) FILTER_NOMATCH=$OPTARG;;
+		h) HELP=1;;
+	esac
+done
+
+## usage, if necessary file and directories are given/exist
+if [ -z "$INFILE" || -z "$INBAMFILE" || -z "$OUTDIR" || "$HELP" ]; then
+	usage
+fi
+
+## populating files based on input genome
+GENOMEFILE=$(initialize_genome -g $GENOME)
+BLACKLISTFILE=$(initialize_genome -g ${GENOME} -B)
+FASTAFILE=$(initialize_genome -g ${GENOME} -F)
+if [ "${GENOME}" == "mm10" ]; then
+    FOLDFILE="/home/xfd783/data/13_ALL_ANNOTATIONS/annotations/deepLearningModels/chrombpnet/mm10/splits/fold_0.json"
+    #BIASMODEL="/home/xfd783/data/13_ALL_ANNOTATIONS/annotations/deepLearningModels/chrombpnet/mm10/bias_model/ENCSR868FGK_bias_fold_0.h5"
+fi
+if [ "${GENOME}" == "hg38" ]; then
+    FOLDFILE="/home/xfd783/data/13_ALL_ANNOTATIONS/annotations/deepLearningModels/chrombpnet/hg38/splits/fold_0.json"
+    #BIASMODEL="/home/xfd783/data/13_ALL_ANNOTATIONS/annotations/deepLearningModels/chrombpnet/hg38/bias_model/ENCSR868FGK_bias_fold_0.h5"
+fi
+if [ -z "${GENOMEFILE}" -o -z ${BLACKLISTFILE} -o -z ${FASTAFILE} -o -z ${FOLDFILE} ]; then
+    echo "Presently the program only support analysis for mm9, mm10, hg19 or hg38"
+    echo
+    usage
+fi
+
+## create temporary BED file if input is from stdin
+if [ "$INFILE" == "stdin" ]; then
+    TMP=$(cat /dev/urandom | tr -dc 'a-zA-Z0-9' | fold -w 32 | head -n 1)
+    while read LINE; do
+        echo -e "${LINE}"
+    done > $TMP
+    INFILE=$TMP
+fi
+
+## create output directory
+echo -n "Create directory structure... " >&2
+mkdir -p $OUTDIR
+echo "done" >&2
+
+echo >&2
+echo -n "Remove blacklisted regions from input peak file (`date`).. " >&2
+if [ ! -f "${OUTDIR}/INPEAK.bed" ]; then
+    bedtools intersect -a <(grep chr ${INFILE}) -b <(bedtools slop -i ${BLACKLISTFILE} -g ${GENOMEFILE} -b 1057) -v > ${OUTDIR}/INPEAK.bed
+fi
+echo "done" >&2
+
+echo >&2
+echo -n "Organize input bam files (`date`).. " >&2
+if [ ! -f "${OUTDIR}/INBAM.bam" ]; then
+    if [ -d "$INBAMFILE" ]; then
+        ARG=""
+        if [ ! -z "${FILTER_MATCH}" ]; then
+            ARG="$ARG -f ${FILTER_MATCH}"
+        fi
+        if [ ! -z "${FILTER_NOMATCH}" ]; then
+            ARG="$ARG -F ${FILTER_NOMATCH}"
+        fi
+
+        BAMFILES=($(filterFilesByName -i ${INBAMFILE} ${ARG} | sed -E 's/\,/ /g'))
+    else
+        BAMFILES=($(echo ${INBAMFILE} | sed -E 's/\,/ /g'))
+    fi
+    #echo -e "${BAMFILES[@]}\t${#BAMFILES[@]}"; exit;
+    if [ "${#BAMFILES[@]}" -eq 0 ]; then
+        echo
+        echo "ERROR: no input BAM files!"
+        echo
+        usage
+    elif [ "${#BAMFILES[@]}" -eq 1 ]; then
+        scp ${BAMFILES} ${OUTDIR}/INBAM.bam
+    else
+        samtools merge -@ ${PROCESSOR} -f -u - ${BAMFILES} | samtools sort -@ ${PROCESSOR} -o ${OUTDIR}/INBAM.bam
+    fi
+    chmod 644 ${OUTDIR}/INBAM.bam
+    samtools index -@ ${PROCESSOR} ${OUTDIR}/INBAM.bam
+fi
+echo "done" >&2
+
+echo >&2
+echo -n "Prepare nonpeaks (`date`).. " >&2
+if [ ! -f "${OUTDIR}/peaks_negatives.bed" ]; then
+    chrombpnet prep nonpeaks -g ${FASTAFILE} -p ${OUTDIR}/INPEAK.bed -c ${GENOMEFILE} -fl ${FOLDFILE} -br ${BLACKLISTFILE} -o ${OUTDIR}/peaks
+fi
+echo "done" >&2
+
+echo >&2
+echo -n "Run chrombpnet bias pipeline (`date`).. " >&2
+if [ -z "${BIASMODEL}" ]; then
+    if [ ! -f "${OUTDIR}/bias_model/models/bias.h5" ]; then
+        chrombpnet bias pipeline -ibam ${OUTDIR}/INBAM.bam -d "ATAC" -g ${FASTAFILE} -c ${GENOMEFILE} -p ${OUTDIR}/INPEAK.bed -n ${OUTDIR}/peaks_negatives.bed -fl ${FOLDFILE} -b ${HYPERPARAMETER} -o ${OUTDIR}/bias_model
+    else
+        BIASMODEL="${OUTDIR}/bias_model/models/bias.h5"
+    fi
+fi
+echo "done" >&2
+
+echo >&2
+echo -n "Run chrombpnet bias-factorized pipeline (`date`).. " >&2
+if [ ! -f "${OUTDIR}/models/chrombpnet_nobias.h5" ]; then
+    chrombpnet pipeline -ibam ${OUTDIR}/INBAM.bam -d "ATAC" -g ${FASTAFILE} -c ${GENOMEFILE} -p ${OUTDIR}/INPEAK.bed -n ${OUTDIR}/peaks_negatives.bed -fl ${FOLDFILE} -b ${BIASMODEL} -o ${OUTDIR}
+fi
+echo "done" >&2
+
+#echo >&2
+#echo -n "Compute contribution scores (`date`).. " >&2
+#chrombpnet contribs_bw -m ${OUTDIR}/models/chrombpnet_nobias.h5 -r ${OUTDIR}/INPEAK.bed -g ${FASTAFILE} -c ${GENOMEFILE} -op ${OUTDIR}
+#echo "done" >&2
+
+echo >&2
+echo -n "Delete temporary files (`date`).. " >&2
+rm ${OUTDIR}/INPEAK.bed
+rm ${OUTDIR}/INBAM.bam*
+#echo "done" >&2
+
+exit
+
+

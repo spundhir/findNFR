@@ -65,7 +65,7 @@ while getopts i:j:o:g:P:B:H:f:F:h ARG; do
 done
 
 ## usage, if necessary file and directories are given/exist
-if [ -z "$INFILE" || -z "$INBAMFILE" || -z "$OUTDIR" || "$HELP" ]; then
+if [ -z "$INFILE" -o -z "$INBAMFILE" -o -z "$OUTDIR" -o "$HELP" ]; then
 	usage
 fi
 
