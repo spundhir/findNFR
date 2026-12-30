@@ -152,9 +152,8 @@ echo -n "Run chrombpnet bias pipeline (`date`).. " >&2
 if [ -z "${BIASMODEL}" ]; then
     if [ ! -f "${OUTDIR}/bias_model/models/bias.h5" ]; then
         chrombpnet bias pipeline -ibam ${OUTDIR}/INBAM.bam -d "ATAC" -g ${FASTAFILE} -c ${GENOMEFILE} -p ${OUTDIR}/INPEAK.bed -n ${OUTDIR}/peaks_negatives.bed -fl ${FOLDFILE} -b ${HYPERPARAMETER} -o ${OUTDIR}/bias_model
-    else
-        BIASMODEL="${OUTDIR}/bias_model/models/bias.h5"
     fi
+    BIASMODEL="${OUTDIR}/bias_model/models/bias.h5"
 fi
 echo "done" >&2
 
