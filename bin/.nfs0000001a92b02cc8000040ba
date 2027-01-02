@@ -7,32 +7,36 @@ HYPERPARAMETER=0.5
 
 #### usage ####
 usage() {
-	echo Program: "peaks2chrombpnet (train chrombpnet model on input regions)"
+	echo Program: "bam2chrombpnet (train chrombpnet model on bam file(s))"
 	echo Author: BRIC, University of Copenhagen, Denmark
 	echo Version: 1.0
 	echo Contact: sachin.pundhir@finsenlab.dk
-	echo "Usage: peaks2chrombpnet -i <file> -j <dir> -o <dir>"
+	echo "Usage: bam2chrombpnet -i <file> -o <dir>"
 	echo "Options:"
-	echo " -i <file>   [input file containing genomic coordinates of peaks in MACS2 format (can be stdin)]"
-    echo "             [format: chr start end names score strand signalValue pValue qValue peak]"
-    echo " -j <dir>    [input directory containing bam files]"
-    echo "             [if multiple seperate them by a comma]"
+    echo "-i <file>    [input mapped reads in BAM format]"
+    echo "             [if multiple separate by a comma]"
+    echo "             **OR**"
+    echo "             [input directory containing bam files]"
     echo " -o <dir>    [output directory to store results]"
     echo "[OPTIONS]"
     echo " -g <string> [genome (default: mm10)]"
     echo " -P <int>    [number of processors to use (default: ${PROCESSOR})]"
-    echo " -B <file>   [path to bias model (default: compute from scratch)]"
-    echo " -H <float>  [hyperperameter for bias model (default: ${HYPERPARAMETER}]"
     echo "[OPTIONS: bam file(s)]"
     echo " -f <string> [filter in bam files matching identifiers eg. wt or gmp]"
     echo "             [if multiple seperate them by a comma]"
     echo " -F <string> [filter out bam files matching identifiers eg. wt or gmp]"
     echo "             [if multiple seperate them by a comma]"
+    echo "[OPTIONS: peak file]"
+	echo " -j <file>   [input file containing genomic coordinates of peaks in MACS2 format (can be stdin)]"
+    echo "             [format: chr start end names score strand signalValue pValue qValue peak]"
+    echo "[OPTIONS: bias model]"
+    echo " -B <file>   [path to bias model (default: compute from scratch)]"
+    echo " -H <float>  [hyperperameter for bias model (default: ${HYPERPARAMETER}]"
     echo "[OUTPUT]"
 	echo " -h          [help]"
 	echo
     echo "[NOTE]"
-    echo "conda activate chrombpnet; module load cuda/11.2.1 cudnn/8.1.1 bedtools/2.31.0"
+    echo "conda activate chrombpnet; module load cuda/11.2.1 cudnn/8.1.1 bedtools/2.31.0 macs/3.0.0"
     echo
     echo "https://github.com/kundajelab/chrombpnet"
     echo
@@ -49,23 +53,23 @@ usage() {
 }
 
 #### parse options ####
-while getopts i:j:o:g:P:B:H:f:F:h ARG; do
+while getopts i:o:g:P:f:F:j:B:H:h ARG; do
 	case "$ARG" in
-		i) INFILE=$OPTARG;;
-        j) INBAMFILE=$OPTARG;;
+        i) INBAMFILE=$OPTARG;;
         o) OUTDIR=$OPTARG;;
         g) GENOME=$OPTARG;;
         P) PROCESSOR=$OPTARG;;
-        B) BIASMODEL=$OPTARG;;
-        H) HYPERPARAMETER=$OPTARG;;
         f) FILTER_MATCH=$OPTARG;;
         F) FILTER_NOMATCH=$OPTARG;;
+		j) INFILE=$OPTARG;;
+        B) BIASMODEL=$OPTARG;;
+        H) HYPERPARAMETER=$OPTARG;;
 		h) HELP=1;;
 	esac
 done
 
 ## usage, if necessary file and directories are given/exist
-if [ -z "$INFILE" -o -z "$INBAMFILE" -o -z "$OUTDIR" -o "$HELP" ]; then
+if [ -z "$INBAMFILE" -o -z "$OUTDIR" -o "$HELP" ]; then
 	usage
 fi
 
@@ -74,10 +78,12 @@ GENOMEFILE=$(initialize_genome -g $GENOME)
 BLACKLISTFILE=$(initialize_genome -g ${GENOME} -B)
 FASTAFILE=$(initialize_genome -g ${GENOME} -F)
 if [ "${GENOME}" == "mm10" ]; then
+    MACS2GENOME="mm"
     FOLDFILE="/home/xfd783/data/13_ALL_ANNOTATIONS/annotations/deepLearningModels/chrombpnet/mm10/splits/fold_0.json"
     #BIASMODEL="/home/xfd783/data/13_ALL_ANNOTATIONS/annotations/deepLearningModels/chrombpnet/mm10/bias_model/ENCSR868FGK_bias_fold_0.h5"
 fi
 if [ "${GENOME}" == "hg38" ]; then
+    MACS2GENOME="hs"
     FOLDFILE="/home/xfd783/data/13_ALL_ANNOTATIONS/annotations/deepLearningModels/chrombpnet/hg38/splits/fold_0.json"
     #BIASMODEL="/home/xfd783/data/13_ALL_ANNOTATIONS/annotations/deepLearningModels/chrombpnet/hg38/bias_model/ENCSR868FGK_bias_fold_0.h5"
 fi
@@ -87,25 +93,9 @@ if [ -z "${GENOMEFILE}" -o -z ${BLACKLISTFILE} -o -z ${FASTAFILE} -o -z ${FOLDFI
     usage
 fi
 
-## create temporary BED file if input is from stdin
-if [ "$INFILE" == "stdin" ]; then
-    TMP=$(cat /dev/urandom | tr -dc 'a-zA-Z0-9' | fold -w 32 | head -n 1)
-    while read LINE; do
-        echo -e "${LINE}"
-    done > $TMP
-    INFILE=$TMP
-fi
-
 ## create output directory
 echo -n "Create directory structure... " >&2
 mkdir -p $OUTDIR
-echo "done" >&2
-
-echo >&2
-echo -n "Remove blacklisted regions from input peak file (`date`).. " >&2
-if [ ! -f "${OUTDIR}/INPEAK.bed" ]; then
-    bedtools intersect -a <(grep chr ${INFILE}) -b <(bedtools slop -i ${BLACKLISTFILE} -g ${GENOMEFILE} -b 1057) -v > ${OUTDIR}/INPEAK.bed
-fi
 echo "done" >&2
 
 echo >&2
@@ -124,7 +114,7 @@ if [ ! -f "${OUTDIR}/INBAM.bam" ]; then
     else
         BAMFILES=($(echo ${INBAMFILE} | sed -E 's/\,/ /g'))
     fi
-    #echo -e "${BAMFILES[@]}\t${#BAMFILES[@]}"; exit;
+    echo; echo -e "${BAMFILES[@]}\t${#BAMFILES[@]}"; echo
     if [ "${#BAMFILES[@]}" -eq 0 ]; then
         echo
         echo "ERROR: no input BAM files!"
@@ -137,6 +127,30 @@ if [ ! -f "${OUTDIR}/INBAM.bam" ]; then
     fi
     chmod 644 ${OUTDIR}/INBAM.bam
     samtools index -@ ${PROCESSOR} ${OUTDIR}/INBAM.bam
+fi
+echo "done" >&2
+
+echo >&2
+echo -n "Prepare peak file (`date`).. " >&2
+if [ -z "${INFILE}" ]; then
+    macs3 callpeak -t ${OUTDIR}/INBAM.bam -g ${MACS2GENOME} -n INPEAKS --outdir ${OUTDIR} -p 0.05
+    INFILE=${OUTDIR}/INPEAKS_peaks.narrowPeak
+    rm ${OUTDIR}/INPEAKS_model.r
+    rm ${OUTDIR}/INPEAKS_peaks.xls
+    rm ${OUTDIR}/INPEAKS_summits.bed
+elif [ "$INFILE" == "stdin" ]; then
+    TMP=$(cat /dev/urandom | tr -dc 'a-zA-Z0-9' | fold -w 32 | head -n 1)
+    while read LINE; do
+        echo -e "${LINE}"
+    done > $TMP
+    INFILE=$TMP
+fi
+echo "done" >&2
+
+echo >&2
+echo -n "Remove blacklisted regions from input peak file (`date`).. " >&2
+if [ ! -f "${OUTDIR}/INPEAK.bed" ]; then
+    bedtools intersect -a <(grep chr ${INFILE}) -b <(bedtools slop -i ${BLACKLISTFILE} -g ${GENOMEFILE} -b 1057) -v > ${OUTDIR}/INPEAK.bed
 fi
 echo "done" >&2
 
@@ -155,6 +169,7 @@ if [ -z "${BIASMODEL}" ]; then
     fi
     BIASMODEL="${OUTDIR}/bias_model/models/bias.h5"
 fi
+echo ${BIASMODEL}; exit
 echo "done" >&2
 
 echo >&2
@@ -171,9 +186,8 @@ echo "done" >&2
 
 echo >&2
 echo -n "Delete temporary files (`date`).. " >&2
-rm ${OUTDIR}/INPEAK.bed
-rm ${OUTDIR}/INBAM.bam*
-#echo "done" >&2
+#rm ${OUTDIR}/INBAM.bam*
+echo "done" >&2
 
 exit
 
